@@ -4,7 +4,7 @@ from openai import OpenAI
 from pypdf import PdfReader
 from dotenv import load_dotenv
 import os
-
+import hashlib
 # -------------------------------
 # Load API key from .env
 # -------------------------------
@@ -23,7 +23,7 @@ def extract_pdf_text(pdf_path):
             text += page_text + " "
     return text
 
-policy_text = extract_pdf_text("holiday_policy.pdf")
+policy_text = extract_pdf_text("./policies/all_policy.pdf")
 policy_text = policy_text.replace("\n", " ").replace("\r", " ").strip()
 
 # -------------------------------
@@ -45,9 +45,15 @@ def chunk_text(text, max_length=800):
 
 chunks = chunk_text(policy_text)
 
+
 # -------------------------------
-# Step 3: Create Embeddings
+# Step 3: Create Embeddings (with auto-refresh)
 # -------------------------------
+def get_pdf_hash(pdf_path):
+    """Generate a hash of the PDF file to detect changes."""
+    with open(pdf_path, "rb") as f:
+        return hashlib.md5(f.read()).hexdigest()
+
 def create_embeddings(chunks):
     embeddings = []
     for chunk in chunks:
@@ -58,16 +64,40 @@ def create_embeddings(chunks):
         embeddings.append(resp.data[0].embedding)
     return embeddings
 
-# Check if embeddings.json exists
-if os.path.exists("embeddings.json"):
-    with open("embeddings.json", "r") as f:
-        stored = json.load(f)
-        chunks = stored["chunks"]
-        embeddings = stored["embeddings"]
-else:
+def load_or_refresh_embeddings(pdf_path, chunks):
+    """Load embeddings from cache, or regenerate if PDF has changed."""
+    current_hash = get_pdf_hash(pdf_path)
+
+    if os.path.exists("embeddings.json"):
+        with open("embeddings.json", "r") as f:
+            stored = json.load(f)
+
+        # If hash matches, use cached embeddings
+        if stored.get("pdf_hash") == current_hash:
+            print("✅ Embeddings are up to date.")
+            return stored["chunks"], stored["embeddings"]
+        else:
+            print("🔄 PDF has changed — refreshing embeddings...")
+    else:
+        print("📄 No cache found — generating embeddings for the first time...")
+
+    # Regenerate
     embeddings = create_embeddings(chunks)
     with open("embeddings.json", "w") as f:
-        json.dump({"chunks": chunks, "embeddings": embeddings}, f)
+        json.dump({
+            "pdf_hash": current_hash,
+            "chunks": chunks,
+            "embeddings": embeddings
+        }, f)
+
+    print("✅ Embeddings saved.")
+    return chunks, embeddings
+
+PDF_PATH = "./policies/all_policy.pdf"
+policy_text = extract_pdf_text(PDF_PATH)
+policy_text = policy_text.replace("\n", " ").replace("\r", " ").strip()
+chunks = chunk_text(policy_text)
+chunks, embeddings = load_or_refresh_embeddings(PDF_PATH, chunks)
 
 # -------------------------------
 # Step 4: Similarity Function
@@ -125,7 +155,7 @@ def answer_question(question):
 # Step 7: Demo Interactive Loop
 # -------------------------------
 if __name__ == "__main__":
-    print("Holiday Policy Assistant (type 'exit' to quit)")
+    print("HR Policy Assistant (type 'exit' to quit)")
     while True:
         question = input("\nAsk a question: ")
         if question.lower() in ["exit", "quit"]:
