@@ -136,17 +136,20 @@ def answer_question(question):
 
     messages = [
         {"role": "system", "content": (
-            "You are an HR assistant. Answer using the provided holiday policy. "
-            "If the question is general conversation (e.g., 'hello', 'hi'), respond politely in a conversational way. "
-            "You can infer information directly from the policy (e.g., monthly leave from annual leave) if it is obvious. "
-            "Only say 'This information is not specified in the policy.' if the question is specifically about the policy and the information is missing."
+           "You are an HR policy assistant. Answer strictly using the provided HR policy. "
+           "Do not use outside knowledge. If the question is casual conversation (e.g., 'hello'), respond politely and conversationally."
+           "If the question is about the policy and the information is not explicitly stated or logically derivable, reply: 'This information is not specified in the policy'. Be clear, professional, and concise."
+
         )},
         {"role": "user", "content": f"Policy:\n{context}\n\nQuestion: {question}"}
     ]
 
     response = client.chat.completions.create(
         model="gpt-4o-mini",
-        messages=messages
+        messages=messages,
+        presence_penalty=0.0,
+        temperature=0.2,
+           frequency_penalty=0.0 
     )
 
     return response.choices[0].message.content.strip()
