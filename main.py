@@ -1,0 +1,134 @@
+import json
+import numpy as np
+from openai import OpenAI
+from pypdf import PdfReader
+from dotenv import load_dotenv
+import os
+
+# -------------------------------
+# Load API key from .env
+# -------------------------------
+load_dotenv()
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+
+# -------------------------------
+# Step 1: Extract PDF Text
+# -------------------------------
+def extract_pdf_text(pdf_path):
+    reader = PdfReader(pdf_path)
+    text = ""
+    for page in reader.pages:
+        page_text = page.extract_text()
+        if page_text:
+            text += page_text + " "
+    return text
+
+policy_text = extract_pdf_text("holiday_policy.pdf")
+policy_text = policy_text.replace("\n", " ").replace("\r", " ").strip()
+
+# -------------------------------
+# Step 2: Chunk Text
+# -------------------------------
+def chunk_text(text, max_length=800):
+    words = text.split(" ")
+    chunks = []
+    current_chunk = ""
+    for word in words:
+        if len(current_chunk.split(" ")) + len(word.split(" ")) < max_length:
+            current_chunk += word + " "
+        else:
+            chunks.append(current_chunk.strip())
+            current_chunk = word + " "
+    if current_chunk:
+        chunks.append(current_chunk.strip())
+    return chunks
+
+chunks = chunk_text(policy_text)
+
+# -------------------------------
+# Step 3: Create Embeddings
+# -------------------------------
+def create_embeddings(chunks):
+    embeddings = []
+    for chunk in chunks:
+        resp = client.embeddings.create(
+            model="text-embedding-3-small",
+            input=chunk
+        )
+        embeddings.append(resp.data[0].embedding)
+    return embeddings
+
+# Check if embeddings.json exists
+if os.path.exists("embeddings.json"):
+    with open("embeddings.json", "r") as f:
+        stored = json.load(f)
+        chunks = stored["chunks"]
+        embeddings = stored["embeddings"]
+else:
+    embeddings = create_embeddings(chunks)
+    with open("embeddings.json", "w") as f:
+        json.dump({"chunks": chunks, "embeddings": embeddings}, f)
+
+# -------------------------------
+# Step 4: Similarity Function
+# -------------------------------
+def cosine_similarity(a, b):
+    return np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b))
+
+# -------------------------------
+# Step 5: Retrieve Top Chunks
+# -------------------------------
+def retrieve_chunks(question, chunks, embeddings, top_k=5):
+    q_embedding = client.embeddings.create(
+        model="text-embedding-3-small",
+        input=question
+    ).data[0].embedding
+
+    similarities = [cosine_similarity(q_embedding, emb) for emb in embeddings]
+    top_indices = np.argsort(similarities)[-top_k:][::-1]
+    top_chunks = [chunks[i] for i in top_indices]
+
+    # Optional debug: print retrieved chunks
+    # for i, c in enumerate(top_chunks):
+    #     print(f"Chunk {i+1}:\n{c}\n{'-'*40}")
+
+    return top_chunks  # ✅ Fix: return chunks properly
+
+# -------------------------------
+# Step 6: Generate Answer from GPT
+# -------------------------------
+def answer_question(question):
+    # Retrieve top chunks (currently optional for 3-page PDF)
+    top_chunks = retrieve_chunks(question, chunks, embeddings)
+    
+    # For small PDFs, use all chunks as context to ensure GPT sees everything
+    context = "\n\n".join(chunks)
+
+    messages = [
+        {"role": "system", "content": (
+            "You are an HR assistant. Answer using the provided holiday policy. "
+            "If the question is general conversation (e.g., 'hello', 'hi'), respond politely in a conversational way. "
+            "You can infer information directly from the policy (e.g., monthly leave from annual leave) if it is obvious. "
+            "Only say 'This information is not specified in the holiday policy.' if the question is specifically about the policy and the information is missing."
+        )},
+        {"role": "user", "content": f"Policy:\n{context}\n\nQuestion: {question}"}
+    ]
+
+    response = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=messages
+    )
+
+    return response.choices[0].message.content.strip()
+
+# -------------------------------
+# Step 7: Demo Interactive Loop
+# -------------------------------
+if __name__ == "__main__":
+    print("Holiday Policy Assistant (type 'exit' to quit)")
+    while True:
+        question = input("\nAsk a question: ")
+        if question.lower() in ["exit", "quit"]:
+            break
+        answer = answer_question(question)
+        print("\nAnswer:", answer)

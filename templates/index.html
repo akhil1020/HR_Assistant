@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Holiday Policy Assistant</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+    <script>
+        async function askQuestion() {
+            const questionInput = document.getElementById("question");
+            const question = questionInput.value.trim();
+            if (!question) return;
+
+            const chatBox = document.getElementById("chat");
+            chatBox.innerHTML += `
+                <div class="message user-message">
+                    <div class="message-content">${escapeHtml(question)}</div>
+                </div>`;
+            questionInput.value = "";
+            chatBox.scrollTop = chatBox.scrollHeight;
+
+            const response = await fetch("/ask", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ question }),
+            });
+
+            const data = await response.json();
+            chatBox.innerHTML += `
+                <div class="message assistant-message">
+                    <div class="message-content">${escapeHtml(data.answer)}</div>
+                </div>`;
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function escapeHtml(text) {
+            const map = {
+                '&': "&amp;",
+                '<': "&lt;",
+                '>': "&gt;",
+                '"': "&quot;",
+                "'": "&#039;"
+            };
+            return text.replace(/[&<>"']/g, function(m) { return map[m]; });
+        }
+    </script>
+</head>
+<body>
+    <div id="chat-container">
+        <header>
+            <h2>Holiday Policy Assistant</h2>
+        </header>
+        <main id="chat" class="chat-box"></main>
+        <footer>
+            <input
+                type="text"
+                id="question"
+                placeholder="Ask a question..."
+                autocomplete="off"
+                onkeypress="if(event.key==='Enter'){askQuestion();}"
+            />
+            <button onclick="askQuestion()">Send</button>
+        </footer>
+    </div>
+</body>
+</html>

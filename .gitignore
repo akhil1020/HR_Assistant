@@ -1,0 +1,11 @@
+# PDF file
+holiday_policy.pdf
+
+# .env file
+.env
+
+# Cache folder 
+__pycache__/
+
+# JSON file 
+embeddings.json
