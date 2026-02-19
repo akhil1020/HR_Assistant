@@ -92,7 +92,7 @@ def retrieve_chunks(question, chunks, embeddings, top_k=5):
     # for i, c in enumerate(top_chunks):
     #     print(f"Chunk {i+1}:\n{c}\n{'-'*40}")
 
-    return top_chunks  # ✅ Fix: return chunks properly
+    return top_chunks
 
 # -------------------------------
 # Step 6: Generate Answer from GPT
