@@ -4,6 +4,9 @@ holiday_policy.pdf
 # .env file
 .env
 
+# env file
+env
+
 # Cache folder 
 __pycache__/
 
