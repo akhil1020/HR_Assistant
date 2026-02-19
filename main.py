@@ -139,7 +139,7 @@ def answer_question(question):
             "You are an HR assistant. Answer using the provided holiday policy. "
             "If the question is general conversation (e.g., 'hello', 'hi'), respond politely in a conversational way. "
             "You can infer information directly from the policy (e.g., monthly leave from annual leave) if it is obvious. "
-            "Only say 'This information is not specified in the holiday policy.' if the question is specifically about the policy and the information is missing."
+            "Only say 'This information is not specified in the policy.' if the question is specifically about the policy and the information is missing."
         )},
         {"role": "user", "content": f"Policy:\n{context}\n\nQuestion: {question}"}
     ]
